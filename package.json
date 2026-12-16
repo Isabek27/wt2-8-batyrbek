@@ -1,7 +1,7 @@
 {
   "name": "wt2-8-batyrbek",
   "version": "1.0.0",
-  "description": "Assignment 1: Habit Tracker — Sleep Cycles Calculator (plain Node.js)",
+  "description": "Assignment 2: Habit Tracker & Sleep Cycles Calculator (Express 5 + MVC + EJS)",
   "main": "server.js",
   "type": "module",
   "scripts": {
@@ -17,5 +17,11 @@
   ],
   "author": "Batyrbek Isabek (254085)",
   "license": "ISC",
-  "dependencies": {}
+  "dependencies": {
+    "ejs": "^7.0.2",
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "supertest": "^7.3.2"
+  }
 }

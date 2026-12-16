@@ -108,13 +108,11 @@ describe('Express 5 API & MVC Integration Tests', () => {
     assert.equal(createRes.status, 303);
     assert.match(createRes.headers.location, /^\/habits\/.+\?msg=created$/);
 
-    // Follow redirect to details page and confirm HTML escaping
     const detailsRes = await request(app).get(createRes.headers.location);
     assert.equal(detailsRes.status, 200);
     assert.ok(detailsRes.text.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
     assert.ok(!detailsRes.text.includes('<script>alert(1)</script>'));
 
-    // Duplicate title triggers 409 Conflict business rule
     const dupRes = await request(app)
       .post('/habits')
       .type('form')

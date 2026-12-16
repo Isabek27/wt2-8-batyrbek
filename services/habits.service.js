@@ -2,27 +2,10 @@ import crypto from 'node:crypto';
 import * as habitsRepository from '../models/habits.repository.js';
 import { ConflictError, NotFoundError, ValidationError } from '../lib/errors.js';
 
-export const HABIT_CATEGORIES = [
-  'health',
-  'fitness',
-  'mindfulness',
-  'learning',
-  'sleep',
-  'productivity',
-];
-
+export const HABIT_CATEGORIES = ['health', 'fitness', 'mindfulness', 'learning', 'sleep', 'productivity'];
 export const HABIT_FREQUENCIES = ['daily', 'weekdays', 'weekly'];
-
 export const HABIT_STATUSES = ['active', 'paused', 'archived'];
-
-export const ALLOWED_SORT_FIELDS = [
-  'title',
-  'targetPerWeek',
-  'currentStreak',
-  'startDate',
-  'createdAt',
-];
-
+export const ALLOWED_SORT_FIELDS = ['title', 'targetPerWeek', 'currentStreak', 'startDate', 'createdAt'];
 export const ALLOWED_SORT_ORDERS = ['asc', 'desc'];
 
 export const habitSchema = {
@@ -37,16 +20,14 @@ export const habitSchema = {
   startDate: { type: 'date', required: true },
 };
 
-const POSITIVE_INT_REGEX = /^\d+$/;
+const POS_INT_RE = /^\d+$/;
 
-function normalizeTitle(title) {
-  return String(title).trim().toLowerCase();
-}
-
-function validateDomainRules(data, existingHabits, currentId = null) {
-  const duplicate = existingHabits.find(
-    (habit) => habit.id !== currentId && normalizeTitle(habit.title) === normalizeTitle(data.title)
+function checkBusinessRules(data, allHabits, currentId = null) {
+  const normalizedTitle = data.title.trim().toLowerCase();
+  const duplicate = allHabits.find(
+    (h) => h.id !== currentId && h.title.trim().toLowerCase() === normalizedTitle
   );
+
   if (duplicate) {
     throw new ConflictError(
       `A habit titled "${data.title.trim()}" already exists.`,
@@ -66,39 +47,35 @@ function validateDomainRules(data, existingHabits, currentId = null) {
 
 export async function listHabits(query = {}, { defaultLimit = null } = {}) {
   const errors = {};
+  const q = String(query.q ?? '').trim();
+  const category = String(query.category ?? '').trim();
+  const sort = String(query.sort ?? '').trim() || 'createdAt';
+  const order = String(query.order ?? '').trim() || 'desc';
+  const rawPage = String(query.page ?? '').trim();
+  const rawLimit = String(query.limit ?? '').trim();
 
-  const q = query.q == null ? '' : String(query.q).trim();
-  const category = query.category == null ? '' : String(query.category).trim();
-  const sort = query.sort == null || String(query.sort).trim() === '' ? 'createdAt' : String(query.sort).trim();
-  const order = query.order == null || String(query.order).trim() === '' ? 'desc' : String(query.order).trim();
-
-  if (category !== '' && !HABIT_CATEGORIES.includes(category)) {
+  if (category && !HABIT_CATEGORIES.includes(category)) {
     errors.category = `Category must be one of: ${HABIT_CATEGORIES.join(', ')}.`;
   }
-
   if (!ALLOWED_SORT_FIELDS.includes(sort)) {
     errors.sort = `Sort field must be one of: ${ALLOWED_SORT_FIELDS.join(', ')}.`;
   }
-
   if (!ALLOWED_SORT_ORDERS.includes(order)) {
     errors.order = `Sort order must be one of: ${ALLOWED_SORT_ORDERS.join(', ')}.`;
   }
 
-  const rawPage = query.page == null ? '' : String(query.page).trim();
-  const rawLimit = query.limit == null ? '' : String(query.limit).trim();
-
   let page = 1;
-  if (rawPage !== '') {
-    if (!POSITIVE_INT_REGEX.test(rawPage) || Number(rawPage) < 1) {
-      errors.page = 'Page must be a positive integer (>= 1).';
+  if (rawPage) {
+    if (!POS_INT_RE.test(rawPage) || Number(rawPage) < 1) {
+      errors.page = 'Page must be a positive integer.';
     } else {
       page = Number(rawPage);
     }
   }
 
   let limit = defaultLimit;
-  if (rawLimit !== '') {
-    if (!POSITIVE_INT_REGEX.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > 100) {
+  if (rawLimit) {
+    if (!POS_INT_RE.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > 100) {
       errors.limit = 'Limit must be an integer between 1 and 100.';
     } else {
       limit = Number(rawLimit);
@@ -111,39 +88,26 @@ export async function listHabits(query = {}, { defaultLimit = null } = {}) {
 
   let habits = await habitsRepository.findAll();
 
-  if (q !== '') {
+  if (q) {
     const qLower = q.toLowerCase();
     habits = habits.filter(
-      (habit) =>
-        habit.title.toLowerCase().includes(qLower) ||
-        (habit.description && habit.description.toLowerCase().includes(qLower))
+      (h) => h.title.toLowerCase().includes(qLower) || (h.description || '').toLowerCase().includes(qLower)
     );
   }
 
-  if (category !== '') {
-    habits = habits.filter((habit) => habit.category === category);
+  if (category) {
+    habits = habits.filter((h) => h.category === category);
   }
 
-  const direction = order === 'asc' ? 1 : -1;
-  habits = [...habits].sort((a, b) => {
-    const valA = a[sort];
-    const valB = b[sort];
-
-    if (typeof valA === 'number' && typeof valB === 'number') {
-      return (valA - valB) * direction;
-    }
-    return String(valA).localeCompare(String(valB), undefined, { sensitivity: 'base' }) * direction;
+  const dir = order === 'asc' ? 1 : -1;
+  habits.sort((a, b) => {
+    if (typeof a[sort] === 'number') return (a[sort] - b[sort]) * dir;
+    return String(a[sort]).localeCompare(String(b[sort]), undefined, { sensitivity: 'base' }) * dir;
   });
 
   const total = habits.length;
-  let items = habits;
-  let totalPages = 1;
-
-  if (limit !== null) {
-    totalPages = Math.max(1, Math.ceil(total / limit));
-    const offset = (page - 1) * limit;
-    items = habits.slice(offset, offset + limit);
-  }
+  const totalPages = limit ? Math.max(1, Math.ceil(total / limit)) : 1;
+  const items = limit ? habits.slice((page - 1) * limit, page * limit) : habits;
 
   return {
     items,
@@ -164,21 +128,14 @@ export async function getHabitById(id) {
 }
 
 export async function createHabit(data) {
-  const existingHabits = await habitsRepository.findAll();
-  validateDomainRules(data, existingHabits, null);
+  const allHabits = await habitsRepository.findAll();
+  checkBusinessRules(data, allHabits);
 
   const now = new Date().toISOString();
   const habit = {
     id: crypto.randomUUID(),
-    title: data.title,
-    description: data.description ?? '',
-    category: data.category,
-    frequency: data.frequency,
-    status: data.status,
-    targetPerWeek: data.targetPerWeek,
-    currentStreak: data.currentStreak,
-    bestStreak: data.bestStreak,
-    startDate: data.startDate,
+    ...data,
+    description: data.description || '',
     createdAt: now,
     updatedAt: now,
   };
@@ -188,20 +145,13 @@ export async function createHabit(data) {
 
 export async function updateHabit(id, data) {
   const existing = await getHabitById(id);
-  const existingHabits = await habitsRepository.findAll();
-  validateDomainRules(data, existingHabits, id);
+  const allHabits = await habitsRepository.findAll();
+  checkBusinessRules(data, allHabits, id);
 
   const updated = {
     ...existing,
-    title: data.title,
-    description: data.description ?? '',
-    category: data.category,
-    frequency: data.frequency,
-    status: data.status,
-    targetPerWeek: data.targetPerWeek,
-    currentStreak: data.currentStreak,
-    bestStreak: data.bestStreak,
-    startDate: data.startDate,
+    ...data,
+    description: data.description || '',
     updatedAt: new Date().toISOString(),
   };
 
@@ -215,14 +165,10 @@ export async function deleteHabit(id) {
 
 export async function getSummaryStats() {
   const habits = await habitsRepository.findAll();
-  const activeCount = habits.filter((h) => h.status === 'active').length;
-  const longestStreak = habits.reduce((max, h) => Math.max(max, h.bestStreak || 0), 0);
-  const categories = new Set(habits.map((h) => h.category));
-
   return {
     total: habits.length,
-    activeCount,
-    longestStreak,
-    categoriesCount: categories.size,
+    activeCount: habits.filter((h) => h.status === 'active').length,
+    longestStreak: habits.reduce((max, h) => Math.max(max, h.bestStreak || 0), 0),
+    categoriesCount: new Set(habits.map((h) => h.category)).size,
   };
 }

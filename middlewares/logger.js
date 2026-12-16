@@ -1,12 +1,9 @@
 export function logger(req, res, next) {
-  const start = process.hrtime.bigint();
+  const start = Date.now();
 
   res.on('finish', () => {
-    const durationMs = Number(process.hrtime.bigint() - start) / 1e6;
-    const timestamp = new Date().toISOString();
-    console.log(
-      `[${timestamp}] ${req.method} ${req.originalUrl} ${res.statusCode} ${durationMs.toFixed(1)}ms`
-    );
+    const duration = Date.now() - start;
+    console.log(`${req.method} ${req.originalUrl} ${res.statusCode} ${duration}ms`);
   });
 
   next();

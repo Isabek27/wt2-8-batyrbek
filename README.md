@@ -1,19 +1,21 @@
-# Habit Tracker — Sleep Cycles Calculator (Assignment 1)
+# Habit Tracker & Sleep Cycles Calculator (Assignment 2)
 
-- **Student:** Batyrbek Isabek
+- **Student:** Isabek Batyrbek
 - **Student ID:** 254085
 - **Group:** SE-2524
 - **Variant:** 8 — Habit Tracker (A1 Calculator: Sleep Cycles)
 - **Course:** Web Technologies 2 (Back End), WT (B) 1208
+- **Branch / Tag:** `a2` / `a2-final`
 
 ## Overview
 
-A plain Node.js web service (no Express or runtime dependencies) that calculates recommended bedtimes for **6, 5, and 4 sleep cycles** (90 minutes per cycle) given a wake-up time (`HH:MM`) and time to fall asleep (in minutes, default `15`). Every successful calculation is persisted asynchronously in `data/history.json`.
+An Express 5 web application structured with the **MVC + Service + Repository** architecture and server-side rendering via **EJS**. It provides full CRUD management for **Habits** (stored asynchronously in `data/habits.json`), search, category filtering, sorting, pagination, read-only JSON endpoints, custom middleware, and the **Sleep Cycles Calculator** carried over from Assignment 1 (`lib/calculator.js` unchanged).
 
 ## Requirements & Setup
 
 - **Node.js:** v20+ / current LTS (tested on Node.js v26.14.0)
-- **Dependencies:** None (`dependencies` in `package.json` is empty)
+- **Runtime dependencies (`dependencies`):** `express` (5.x), `ejs` — no other runtime packages are installed.
+- **Dev dependencies (`devDependencies`):** `supertest` (used only by `node:test` integration tests).
 
 ### Install & Run
 
@@ -39,33 +41,78 @@ See `.env.example`:
 | :--- | :--- | :--- |
 | `PORT` | `3000` | Port the HTTP server listens on (`process.env.PORT`). |
 
-## Endpoints
+## Architecture
 
-| Method | Path | Input | Success Response | Error Responses |
+```text
+app.js                  # Configures Express 5, EJS, middleware chain, and routers (exported for tests)
+server.js               # Imports app.js and starts listening on PORT
+routes/                 # Express routers only (no business logic or fs)
+  pages.routes.js       # GET /, GET /about
+  habits.routes.js      # /habits CRUD routes (/new registered before /:id)
+  calculator.routes.js  # /calculator (GET & POST)
+  api.routes.js         # Read-only JSON endpoints under /api
+controllers/            # Shared between HTML pages and JSON endpoints (no fs/paths)
+  habits.controller.js
+  calculator.controller.js
+services/               # Domain rules, filtering, sorting, pagination (no req/res/status codes)
+  habits.service.js
+models/                 # Async JSON persistence with fs/promises write queue (no req/res/validation)
+  habits.repository.js
+middlewares/            # Custom middleware written from scratch
+  logger.js             # Logs method, URL, status, and duration in ms on res.on('finish')
+  validate.js           # Reusable validate(schema) factory (string, number, integer, date, enum)
+  load-habit.js         # Loads :id into req.habit and res.locals.habit, or forwards NotFoundError (404)
+  not-found.js          # Forwards unknown routes as NotFoundError (404)
+  error-handler.js      # Central 4-arg handler mapping domain errors to 400/404/409/500 (HTML & JSON)
+views/                  # Responsive EJS templates using <%= %> escaping (partials via <%- include %>)
+public/                 # Static CSS (/css/style.css) and client-side JS (/js/main.js)
+lib/                    # Unchanged A1 calculator (calculator.js, validate.js) + domain errors (errors.js)
+data/                   # Seeded JSON store (habits.json — 10 realistic records)
+tests/                  # node:test unit tests (A1 + validator) and Supertest integration tests
+```
+
+Middleware order in `app.js`:
+`express.urlencoded` + `express.json` + `express.static` → `logger` → `routes` → `notFound` → `errorHandler`.
+
+## Pages (Server-Rendered EJS)
+
+| Method | Path | Purpose | Success | Errors |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/` | — | `200 text/html` — Sleep cycles calculator form | — |
-| `GET` | `/style.css` | — | `200 text/css` — Stylesheet | — |
-| `POST` | `/calculate` | Form body (`application/x-www-form-urlencoded`): `wakeUpTime`, `fallAsleepMin` | `200 text/html` — Result page with category badge & last 10 calculations | `400 text/html` (validation errors + kept values); `413` if body > 10 KB |
-| `GET` | `/api/calculate` | Query string: `?wakeUpTime=07:00&fallAsleepMin=15` | `200 application/json` — `{ input, result, calculatedAt }` | `400 application/json` (`ValidationError` with field details) |
-| `GET` | `/api/history` | Optional `?limit=1..100` (default `20`) | `200 application/json` — Array of saved calculations, newest first | `400 application/json` for invalid `limit` |
-| `DELETE` | `/api/history` | — | `204` — Empty body (clears history) | — |
-| `GET` | `/api/history.csv` | — | `200 text/csv` (`Content-Disposition: attachment; filename="history.csv"`) | `500` if storage file is corrupted |
-| `GET` | `/about` | — | `200 text/html` — Student name, ID, variant, and domain info | — |
-| Any | Wrong method on known path | — | — | `405` with `Allow` header (HTML or JSON for `/api/*`) |
-| Any | Unknown path | — | — | `404` (HTML or JSON for `/api/*`) |
+| `GET` | `/` | Home: Habit Tracker summary stats and quick links | `200` | — |
+| `GET` | `/habits` | List habits with search (`?q=`), category filter (`?category=`), sort (`?sort=&order=`), and pagination (`?page=&limit=`) | `200` | `400` for invalid query values |
+| `GET` | `/habits/new` | Empty create habit form | `200` | — |
+| `POST` | `/habits` | Create a new habit (Post/Redirect/Get) | `303` redirect to `/habits/:id?msg=created` | `400` (validation / streak rule) or `409` (duplicate title), re-rendering form with errors & kept values |
+| `GET` | `/habits/:id` | Habit details page | `200` | `404` HTML page |
+| `GET` | `/habits/:id/edit` | Pre-filled edit habit form | `200` | `404` HTML page |
+| `POST` | `/habits/:id` | Update habit (Post/Redirect/Get) | `303` redirect to `/habits/:id?msg=updated` | `400`, `409`, `404` |
+| `POST` | `/habits/:id/delete` | Delete habit after browser `confirm()` dialog | `303` redirect to `/habits?msg=deleted` | `404` HTML page |
+| `GET` / `POST` | `/calculator` | Assignment 1 Sleep Cycles Calculator as an Express route & EJS view | `200` | `400` with field errors & kept values |
+| `GET` | `/about` | Student name, Student ID, group, variant, and domain overview | `200` | — |
 
-## Decisions
+## Read-Only JSON Endpoints
 
-1. **ES Modules (`"type": "module"`)** were chosen consistently across all files to align with modern Node.js LTS conventions and avoid mixing CommonJS and ESM.
-2. **Pure calculator module (`lib/calculator.js`)** performs zero I/O or side effects so it can be unit-tested directly with `node:test` and reused in Assignment 2 with Express.
-3. **Route table (`Map` of `"METHOD /path" -> handler`)** replaces a long `if/else` chain and handles `404 Not Found` and `405 Method Not Allowed` (with the `Allow` header) in one central place.
-4. **Promise write queue in `lib/storage.js`** serializes concurrent `fs/promises` writes to `data/history.json` so parallel requests never overwrite or lose each other's records without blocking the event loop.
+| Method | Path | Query / Params | Success | Errors |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/habits` | Optional `?q=`, `?category=`, `?sort=`, `?order=`, `?page=`, `?limit=` | `200` JSON array | `400` JSON (`ValidationError`) |
+| `GET` | `/api/habits/:id` | Route param `:id` | `200` JSON object | `404` JSON (`{ "error": "NotFound", "message": "..." }`) |
+| `GET` | `/api/calculate` | `?wakeUpTime=07:00&fallAsleepMin=15` | `200` JSON (`{ input, result, calculatedAt }`) | `400` JSON (`ValidationError`) |
+
+## Business Rules (Service Layer)
+
+Implemented in `services/habits.service.js` using pure domain error classes (`lib/errors.js`) without touching `req`, `res`, or HTTP status codes:
+
+1. **Unique Habit Title (`409 Conflict`):** Two habits cannot share the same title (case-insensitive, trimmed comparison). Creating or renaming a habit to an existing title throws `ConflictError`, which the central error handler turns into HTTP `409` and displays directly on the form while preserving the user's input.
+2. **Streak Consistency (`400 Bad Request`):** `bestStreak` must be greater than or equal to `currentStreak` (`bestStreak >= currentStreak`). Violating this rule throws `ValidationError` on the `bestStreak` field and re-renders the form with HTTP `400`.
 
 ## Screenshots
 
-> Add your screenshots to `docs/screenshots/` before final submission:
-
-1. **Calculator Form (`GET /`)**: `![Calculator Form](docs/screenshots/form.png)`
-2. **Result Page (`POST /calculate`)**: `![Result Page](docs/screenshots/result.png)`
-3. **Validation Error Page (`400` on `POST /calculate`)**: `![Validation Error](docs/screenshots/error-400.png)`
-4. **Postman (`GET /api/calculate`)**: `![Postman API](docs/screenshots/postman-api.png)`
+1. **Habits List with Filters, Sort & Pagination (`GET /habits`)**:
+   ![Habits List with Filters](docs/screenshots/a2-list-filters.png)
+2. **Create Form with Validation / Business-Rule Errors (`400`/`409` on `POST /habits`)**:
+   ![Form with Errors](docs/screenshots/a2-form-errors.png)
+3. **Habit Details Page (`GET /habits/:id`)**:
+   ![Habit Details](docs/screenshots/a2-details.png)
+4. **404 Not Found Page (`GET /habits/non-existent`)**:
+   ![404 Page](docs/screenshots/a2-404.png)
+5. **XSS Escaping Verification (`<script>alert(1)</script>` rendered as plain text)**:
+   ![XSS Escaping Test](docs/screenshots/a2-xss-test.png)

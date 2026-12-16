@@ -1,0 +1,74 @@
+<%- include('partials/header') %>
+
+<section class="card">
+  <h1>Sleep Cycles Calculator</h1>
+  <p class="subtitle">
+    Calculate recommended bedtimes for 6, 5, and 4 full 90-minute sleep cycles based on your target wake-up time.
+  </p>
+
+  <form class="entity-form" method="GET" action="/calculator">
+    <div class="form-row-2">
+      <div class="form-group">
+        <label for="wakeUpTime">Wake-up Time (24h HH:MM) <span class="req">*</span></label>
+        <input
+          type="time"
+          id="wakeUpTime"
+          name="wakeUpTime"
+          required
+          value="<%= values.wakeUpTime ?? '' %>"
+          aria-invalid="<%= errors.wakeUpTime ? 'true' : 'false' %>"
+        >
+        <% if (errors.wakeUpTime) { %>
+          <p class="field-error"><%= errors.wakeUpTime %></p>
+        <% } %>
+      </div>
+
+      <div class="form-group">
+        <label for="fallAsleepMin">Time to Fall Asleep (minutes, 0&ndash;120)</label>
+        <input
+          type="number"
+          id="fallAsleepMin"
+          name="fallAsleepMin"
+          min="0"
+          max="120"
+          step="1"
+          placeholder="15"
+          value="<%= values.fallAsleepMin ?? '' %>"
+          aria-invalid="<%= errors.fallAsleepMin ? 'true' : 'false' %>"
+        >
+        <% if (errors.fallAsleepMin) { %>
+          <p class="field-error"><%= errors.fallAsleepMin %></p>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="actions-row">
+      <button type="submit" class="btn btn-primary">Calculate Bedtimes</button>
+      <a class="btn btn-outline" href="/calculator">Reset</a>
+    </div>
+  </form>
+</section>
+
+<% if (result) { %>
+  <section class="card">
+    <div class="result-header">
+      <h2>Recommended Bedtimes for <%= values.wakeUpTime %></h2>
+      <span class="badge badge-latency-<%= result.category %>"><%= result.categoryLabel %></span>
+    </div>
+    <p class="subtitle">
+      Based on <%= values.fallAsleepMin %> minutes to fall asleep and <%= result.cycleMinutes %>-minute sleep cycles.
+    </p>
+
+    <div class="cycles-grid">
+      <% result.options.forEach((opt) => { %>
+        <div class="cycle-card <%= opt.cycles === result.recommendedCycles ? 'cycle-recommended' : '' %>">
+          <span class="cycle-label"><%= opt.label %></span>
+          <strong class="cycle-time"><%= opt.bedtime %></strong>
+          <span class="cycle-meta"><%= opt.cycles %> cycles &middot; <%= opt.sleepHours %> hrs</span>
+        </div>
+      <% }) %>
+    </div>
+  </section>
+<% } %>
+
+<%- include('partials/footer') %>

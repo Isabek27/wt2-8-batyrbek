@@ -4,12 +4,19 @@
 - **Antigravity (AI Coding Assistant)**
 
 ## How AI Was Used
-- Helped scaffold the initial project structure (`package.json`, `.gitignore`, `.env.example`) according to Assignment 1 requirements for Variant 8 (Habit Tracker — Sleep Cycles Calculator).
-- Assisted with writing boilerplate for the built-in Node.js `http` server route table, streaming body parser (`readBody`), async `fs/promises` storage queue (`lib/storage.js`), responsive CSS, and `node:test` unit test cases.
-- Assisted with drafting `README.md` documentation and preparing study notes for the defense walkthrough and theory questions.
+
+### Assignment 1
+- Helped scaffold the initial project structure (`package.json`, `.gitignore`, `.env.example`) for Variant 8 (Habit Tracker — Sleep Cycles Calculator).
+- Assisted with writing the built-in Node.js `http` server route table, streaming body parser, async `fs/promises` storage queue, CSS, and `node:test` unit tests.
+
+### Assignment 2
+- Assisted with migrating the project to **Express 5** and organizing it into clean **MVC + Service + Repository** layers (`app.js`, `server.js`, `routes/`, `controllers/`, `services/`, `models/`).
+- Helped implement custom middleware from scratch (`logger.js`, reusable `validate(schema)` factory, `load-habit.js`, `not-found.js`, and 4-parameter central `error-handler.js`).
+- Assisted with writing responsive **EJS** views and partials (`header.ejs`, `footer.ejs`, list with search/filter/sort/pagination, details, form, calculator, error page) with strict `<%= %>` escaping.
+- Helped write `node:test` + `supertest` integration tests for JSON endpoints, HTML CRUD + PRG flows, business rules, and XSS escaping, and updated `README.md`.
 
 ## What I Reviewed, Tested, and Modified Myself
-- Verified the sleep cycle formulas (90-minute cycles for 6, 5, and 4 cycles) and boundary cases by hand (`07:00`, `00:00`, `23:59`, `fallAsleepMin` boundaries `0`, `20`, `21`, `45`, `46`, `120`).
-- Checked that no external runtime dependencies were added (`dependencies` is empty) and that no synchronous file operations (`readFileSync`/`writeFileSync`) exist inside request handlers.
-- Ran `npm test` and tested every HTML and JSON endpoint in the browser and Postman, including validation errors (`400`), wrong methods (`405`), unknown routes (`404`), and CSV export.
-- Reviewed every module line by line to understand the full request lifecycle for the assignment defense.
+- Verified that `lib/calculator.js` and `tests/calculator.test.js` from Assignment 1 remained untouched and continue to pass under `npm test`.
+- Checked layer boundaries across every module: no `fs` in controllers/routes, no `req`/`res`/HTTP status codes in services, and no validation or `req`/`res` in the repository.
+- Confirmed middleware registration order in `app.js` (parsers & static -> logger -> routes -> not-found -> error-handler) and route ordering (`/habits/new` before `/habits/:id`).
+- Tested every HTML page and JSON endpoint, verified the `<script>alert(1)</script>` XSS escaping test, and reviewed all code to prepare for the defense walkthrough and live changes.

@@ -1,0 +1,148 @@
+<%- include('../partials/header') %>
+
+<section class="page-header">
+  <div>
+    <h1>Habits</h1>
+    <p class="subtitle">Showing <%= habits.length %> of <%= total %> matching habit<%= total === 1 ? '' : 's' %>.</p>
+  </div>
+  <a class="btn btn-primary" href="/habits/new">+ New Habit</a>
+</section>
+
+<% if (flashMessage) { %>
+  <div class="alert alert-success" role="status">
+    <%= flashMessage %>
+  </div>
+<% } %>
+
+<section class="card">
+  <form class="filter-form" method="GET" action="/habits">
+    <div class="filter-grid">
+      <div class="form-group">
+        <label for="q">Search</label>
+        <input
+          type="search"
+          id="q"
+          name="q"
+          placeholder="Title or description..."
+          value="<%= filters.q %>"
+        >
+      </div>
+
+      <div class="form-group">
+        <label for="category">Category</label>
+        <select id="category" name="category">
+          <option value="">All categories</option>
+          <% categories.forEach((cat) => { %>
+            <option value="<%= cat %>" <%= filters.category === cat ? 'selected' : '' %>>
+              <%= cat.charAt(0).toUpperCase() + cat.slice(1) %>
+            </option>
+          <% }) %>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="sort">Sort by</label>
+        <select id="sort" name="sort">
+          <option value="createdAt" <%= filters.sort === 'createdAt' ? 'selected' : '' %>>Created Date</option>
+          <option value="title" <%= filters.sort === 'title' ? 'selected' : '' %>>Title</option>
+          <option value="currentStreak" <%= filters.sort === 'currentStreak' ? 'selected' : '' %>>Current Streak</option>
+          <option value="targetPerWeek" <%= filters.sort === 'targetPerWeek' ? 'selected' : '' %>>Target / Week</option>
+          <option value="startDate" <%= filters.sort === 'startDate' ? 'selected' : '' %>>Start Date</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="order">Order</label>
+        <select id="order" name="order">
+          <option value="desc" <%= filters.order === 'desc' ? 'selected' : '' %>>Descending</option>
+          <option value="asc" <%= filters.order === 'asc' ? 'selected' : '' %>>Ascending</option>
+        </select>
+      </div>
+    </div>
+
+    <input type="hidden" name="limit" value="<%= limit %>">
+
+    <div class="actions-row">
+      <button type="submit" class="btn btn-primary">Apply Filters</button>
+      <a class="btn btn-outline" href="/habits">Reset</a>
+    </div>
+  </form>
+</section>
+
+<% if (habits.length === 0) { %>
+  <section class="card empty-state">
+    <h2>No habits found</h2>
+    <p>Try adjusting your search or filter criteria, or create a new habit.</p>
+    <a class="btn btn-primary" href="/habits/new">Create Habit</a>
+  </section>
+<% } else { %>
+  <div class="habits-grid">
+    <% habits.forEach((habit) => { %>
+      <article class="card habit-card">
+        <div class="habit-card-top">
+          <span class="badge badge-category"><%= habit.category %></span>
+          <span class="badge badge-status badge-status-<%= habit.status %>"><%= habit.status %></span>
+        </div>
+
+        <h2 class="habit-title">
+          <a href="/habits/<%= habit.id %>"><%= habit.title %></a>
+        </h2>
+
+        <% if (habit.description) { %>
+          <p class="habit-desc"><%= habit.description %></p>
+        <% } %>
+
+        <div class="habit-meta">
+          <span><strong>Target:</strong> <%= habit.targetPerWeek %>x/wk (<%= habit.frequency %>)</span>
+          <span><strong>Streak:</strong> <%= habit.currentStreak %>d (Best: <%= habit.bestStreak %>d)</span>
+          <span><strong>Started:</strong> <%= habit.startDate %></span>
+        </div>
+
+        <div class="habit-actions">
+          <a class="btn btn-sm btn-outline" href="/habits/<%= habit.id %>">Details</a>
+          <a class="btn btn-sm btn-secondary" href="/habits/<%= habit.id %>/edit">Edit</a>
+          <form
+            method="POST"
+            action="/habits/<%= habit.id %>/delete"
+            class="inline-form"
+            data-confirm="Are you sure you want to delete this habit?"
+          >
+            <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+          </form>
+        </div>
+      </article>
+    <% }) %>
+  </div>
+
+  <% if (totalPages > 1) { %>
+    <%
+      function buildPageUrl(targetPage) {
+        const params = new URLSearchParams();
+        if (filters.q) params.set('q', filters.q);
+        if (filters.category) params.set('category', filters.category);
+        if (filters.sort) params.set('sort', filters.sort);
+        if (filters.order) params.set('order', filters.order);
+        if (limit) params.set('limit', String(limit));
+        params.set('page', String(targetPage));
+        return '/habits?' + params.toString();
+      }
+    %>
+    <nav class="pagination" aria-label="Pagination">
+      <% if (page > 1) { %>
+        <a class="btn btn-outline" href="<%= buildPageUrl(page - 1) %>">&larr; Previous</a>
+      <% } else { %>
+        <span class="btn btn-disabled" aria-disabled="true">&larr; Previous</span>
+      <% } %>
+
+      <span class="pagination-info">Page <%= page %> of <%= totalPages %></span>
+
+      <% if (page < totalPages) { %>
+        <a class="btn btn-outline" href="<%= buildPageUrl(page + 1) %>">Next &rarr;</a>
+      <% } else { %>
+        <span class="btn btn-disabled" aria-disabled="true">Next &rarr;</span>
+      <% } %>
+    </nav>
+  <% } %>
+<% } %>
+
+<%- include('../partials/footer') %>

@@ -1,0 +1,46 @@
+<%- include('../partials/header') %>
+
+<section class="hero card">
+  <h1>Habit Tracker &amp; Sleep Cycles</h1>
+  <p class="subtitle">
+    Build consistent daily routines, track your weekly targets and streaks, and align your bedtime with 90-minute sleep cycles.
+  </p>
+  <div class="actions-row">
+    <a class="btn btn-primary" href="/habits">Browse Habits</a>
+    <a class="btn btn-secondary" href="/habits/new">+ Add New Habit</a>
+    <a class="btn btn-outline" href="/calculator">Sleep Cycles Calculator</a>
+  </div>
+</section>
+
+<section class="stats-grid" aria-label="Habit summary statistics">
+  <div class="stat-card">
+    <span class="stat-value"><%= stats.total %></span>
+    <span class="stat-label">Total Habits</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value"><%= stats.activeCount %></span>
+    <span class="stat-label">Active Habits</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value"><%= stats.longestStreak %>d</span>
+    <span class="stat-label">Longest Streak</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-value"><%= stats.categoriesCount %></span>
+    <span class="stat-label">Categories</span>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Quick Links &amp; JSON API</h2>
+  <ul class="link-list">
+    <li><a href="/habits">View, search, filter, and sort all habits</a> (<code>GET /habits</code>)</li>
+    <li><a href="/habits/new">Create a new habit</a> (<code>GET /habits/new</code>)</li>
+    <li><a href="/calculator">Sleep Cycles Calculator</a> (<code>GET /calculator</code>)</li>
+    <li><a href="/api/habits">Read-only Habits JSON API</a> (<code>GET /api/habits</code>)</li>
+    <li><a href="/api/calculate?wakeUpTime=07:00&amp;fallAsleepMin=15">Sleep Cycles JSON API</a> (<code>GET /api/calculate</code>)</li>
+    <li><a href="/about">About this project &amp; student info</a> (<code>GET /about</code>)</li>
+  </ul>
+</section>
+
+<%- include('../partials/footer') %>

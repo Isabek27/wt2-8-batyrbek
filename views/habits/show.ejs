@@ -1,0 +1,79 @@
+<%- include('../partials/header') %>
+
+<% if (flashMessage) { %>
+  <div class="alert alert-success" role="status">
+    <%= flashMessage %>
+  </div>
+<% } %>
+
+<section class="card">
+  <div class="habit-card-top">
+    <span class="badge badge-category"><%= habit.category %></span>
+    <span class="badge badge-status badge-status-<%= habit.status %>"><%= habit.status %></span>
+  </div>
+
+  <h1><%= habit.title %></h1>
+  <% if (habit.description) { %>
+    <p class="subtitle"><%= habit.description %></p>
+  <% } else { %>
+    <p class="subtitle">No description provided.</p>
+  <% } %>
+
+  <dl class="details-list">
+    <div>
+      <dt>ID</dt>
+      <dd><code><%= habit.id %></code></dd>
+    </div>
+    <div>
+      <dt>Category</dt>
+      <dd><%= habit.category %></dd>
+    </div>
+    <div>
+      <dt>Frequency</dt>
+      <dd><%= habit.frequency %></dd>
+    </div>
+    <div>
+      <dt>Status</dt>
+      <dd><%= habit.status %></dd>
+    </div>
+    <div>
+      <dt>Target per Week</dt>
+      <dd><%= habit.targetPerWeek %> days / week</dd>
+    </div>
+    <div>
+      <dt>Current Streak</dt>
+      <dd><%= habit.currentStreak %> days</dd>
+    </div>
+    <div>
+      <dt>Best Streak</dt>
+      <dd><%= habit.bestStreak %> days</dd>
+    </div>
+    <div>
+      <dt>Start Date</dt>
+      <dd><%= habit.startDate %></dd>
+    </div>
+    <div>
+      <dt>Created At</dt>
+      <dd><%= habit.createdAt %></dd>
+    </div>
+    <div>
+      <dt>Updated At</dt>
+      <dd><%= habit.updatedAt %></dd>
+    </div>
+  </dl>
+
+  <div class="actions-row">
+    <a class="btn btn-secondary" href="/habits/<%= habit.id %>/edit">Edit Habit</a>
+    <form
+      method="POST"
+      action="/habits/<%= habit.id %>/delete"
+      class="inline-form"
+      data-confirm="Are you sure you want to permanently delete this habit?"
+    >
+      <button type="submit" class="btn btn-danger">Delete Habit</button>
+    </form>
+    <a class="btn btn-outline" href="/habits">&larr; Back to Habits</a>
+  </div>
+</section>
+
+<%- include('../partials/footer') %>

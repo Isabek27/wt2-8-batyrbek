@@ -1,6 +1,7 @@
-import crypto from 'node:crypto';
 import * as habitsRepository from '../models/habits.repository.js';
-import { ConflictError, NotFoundError, ValidationError } from '../lib/errors.js';
+import * as checkInsRepository from '../models/checkins.repository.js';
+import * as reportsRepository from '../models/reports.repository.js';
+import { NotFoundError, ValidationError } from '../lib/errors.js';
 
 export const HABIT_CATEGORIES = ['health', 'fitness', 'mindfulness', 'learning', 'sleep', 'productivity'];
 export const HABIT_FREQUENCIES = ['daily', 'weekdays', 'weekly'];
@@ -20,22 +21,26 @@ export const habitSchema = {
   startDate: { type: 'date', required: true },
 };
 
+export const checkInSchema = {
+  checkInDate: { type: 'date', required: true },
+  note: { type: 'string', required: false, max: 300 },
+  moodScore: { type: 'integer', required: false, min: 1, max: 5 },
+};
+
 const POS_INT_RE = /^\d+$/;
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-function checkBusinessRules(data, allHabits, currentId = null) {
-  const normalizedTitle = data.title.trim().toLowerCase();
-  const duplicate = allHabits.find(
-    (h) => h.id !== currentId && h.title.trim().toLowerCase() === normalizedTitle
-  );
+function isValidIsoDate(value) {
+  const match = DATE_RE.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
 
-  if (duplicate) {
-    throw new ConflictError(
-      `A habit titled "${data.title.trim()}" already exists.`,
-      { title: `A habit titled "${data.title.trim()}" already exists. Please choose a unique title.` },
-      data
-    );
-  }
-
+function checkBusinessRules(data) {
   if (data.bestStreak < data.currentStreak) {
     throw new ValidationError(
       'Best streak cannot be less than current streak.',
@@ -45,7 +50,7 @@ function checkBusinessRules(data, allHabits, currentId = null) {
   }
 }
 
-export async function listHabits(query = {}, { defaultLimit = null } = {}) {
+export async function listHabits(query = {}, { defaultLimit = 10, maxLimit = 50 } = {}) {
   const errors = {};
   const q = String(query.q ?? '').trim();
   const category = String(query.category ?? '').trim();
@@ -75,8 +80,8 @@ export async function listHabits(query = {}, { defaultLimit = null } = {}) {
 
   let limit = defaultLimit;
   if (rawLimit) {
-    if (!POS_INT_RE.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > 100) {
-      errors.limit = 'Limit must be an integer between 1 and 100.';
+    if (!POS_INT_RE.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > maxLimit) {
+      errors.limit = `Limit must be an integer between 1 and ${maxLimit}.`;
     } else {
       limit = Number(rawLimit);
     }
@@ -86,28 +91,16 @@ export async function listHabits(query = {}, { defaultLimit = null } = {}) {
     throw new ValidationError('Invalid query parameters.', errors);
   }
 
-  let habits = await habitsRepository.findAll();
-
-  if (q) {
-    const qLower = q.toLowerCase();
-    habits = habits.filter(
-      (h) => h.title.toLowerCase().includes(qLower) || (h.description || '').toLowerCase().includes(qLower)
-    );
-  }
-
-  if (category) {
-    habits = habits.filter((h) => h.category === category);
-  }
-
-  const dir = order === 'asc' ? 1 : -1;
-  habits.sort((a, b) => {
-    if (typeof a[sort] === 'number') return (a[sort] - b[sort]) * dir;
-    return String(a[sort]).localeCompare(String(b[sort]), undefined, { sensitivity: 'base' }) * dir;
+  const { items, total } = await habitsRepository.findAll({
+    q,
+    category,
+    sort,
+    order,
+    page,
+    limit,
   });
 
-  const total = habits.length;
   const totalPages = limit ? Math.max(1, Math.ceil(total / limit)) : 1;
-  const items = limit ? habits.slice((page - 1) * limit, page * limit) : habits;
 
   return {
     items,
@@ -127,48 +120,77 @@ export async function getHabitById(id) {
   return habit;
 }
 
-export async function createHabit(data) {
-  const allHabits = await habitsRepository.findAll();
-  checkBusinessRules(data, allHabits);
+export async function getHabitByIdWithRelations(id) {
+  const habit = await habitsRepository.findByIdWithRelations(id);
+  if (!habit) {
+    throw new NotFoundError(`Habit with id "${id}" was not found.`);
+  }
+  return habit;
+}
 
-  const now = new Date().toISOString();
-  const habit = {
-    id: crypto.randomUUID(),
+export async function createHabit(data) {
+  checkBusinessRules(data);
+  return habitsRepository.create({
     ...data,
     description: data.description || '',
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  return habitsRepository.create(habit);
+  });
 }
 
 export async function updateHabit(id, data) {
-  const existing = await getHabitById(id);
-  const allHabits = await habitsRepository.findAll();
-  checkBusinessRules(data, allHabits, id);
-
-  const updated = {
-    ...existing,
+  await getHabitById(id);
+  checkBusinessRules(data);
+  const updated = await habitsRepository.update(id, {
     ...data,
     description: data.description || '',
-    updatedAt: new Date().toISOString(),
-  };
-
-  return habitsRepository.update(id, updated);
+  });
+  if (!updated) {
+    throw new NotFoundError(`Habit with id "${id}" was not found.`);
+  }
+  return updated;
 }
 
 export async function deleteHabit(id) {
-  await getHabitById(id);
-  await habitsRepository.remove(id);
+  const deleted = await habitsRepository.remove(id);
+  if (!deleted) {
+    throw new NotFoundError(`Habit with id "${id}" was not found.`);
+  }
+}
+
+export async function listCheckIns(habitId) {
+  await getHabitById(habitId);
+  return checkInsRepository.findByHabitId(habitId);
+}
+
+export async function createCheckIn(habitId, data) {
+  return checkInsRepository.createWithStreakUpdate(habitId, data);
+}
+
+export async function getSummaryReport(query = {}) {
+  const errors = {};
+  const from = String(query.from ?? '').trim() || null;
+  const to = String(query.to ?? '').trim() || null;
+
+  if (from && !isValidIsoDate(from)) {
+    errors.from = 'from must be a valid date in YYYY-MM-DD format.';
+  }
+  if (to && !isValidIsoDate(to)) {
+    errors.to = 'to must be a valid date in YYYY-MM-DD format.';
+  }
+  if (from && to && !errors.from && !errors.to && from > to) {
+    errors.to = 'to date must be on or after from date.';
+  }
+
+  if (Object.keys(errors).length > 0) {
+    throw new ValidationError('Invalid report filter parameters.', errors);
+  }
+
+  const rows = await reportsRepository.getHabitSummaryReport({ from, to });
+  return {
+    filters: { from, to },
+    rows,
+  };
 }
 
 export async function getSummaryStats() {
-  const habits = await habitsRepository.findAll();
-  return {
-    total: habits.length,
-    activeCount: habits.filter((h) => h.status === 'active').length,
-    longestStreak: habits.reduce((max, h) => Math.max(max, h.bestStreak || 0), 0),
-    categoriesCount: new Set(habits.map((h) => h.category)).size,
-  };
+  return habitsRepository.getSummaryStats();
 }

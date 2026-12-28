@@ -1,0 +1,445 @@
+{
+  "info": {
+    "name": "Habit Tracker (Variant 8) — Assignment 3 API",
+    "description": "Full positive and negative test suite for A3 PostgreSQL JSON API, transaction, report, and Nager.Date external API.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. GET /api/habits (list with filters & pagination)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Response has data array and meta object', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body).to.have.property('data').that.is.an('array');",
+              "  pm.expect(body).to.have.property('meta');",
+              "  pm.expect(body.meta).to.include.all.keys('page', 'limit', 'total');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/habits?category=sleep&sort=currentStreak&order=desc&page=1&limit=10"
+      }
+    },
+    {
+      "name": "2. GET /api/habits/:id (single JOIN with user, checkIns, tags)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns habit with joined user, checkIns, and tags', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.id).to.eql(pm.environment.get('seededHabitId'));",
+              "  pm.expect(body).to.have.property('user');",
+              "  pm.expect(body).to.have.property('checkIns').that.is.an('array');",
+              "  pm.expect(body).to.have.property('tags').that.is.an('array');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/habits/{{seededHabitId}}"
+      }
+    },
+    {
+      "name": "3. POST /api/habits (create & save createdHabitId)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+              "pm.test('Has Location header and valid created habit shape', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(pm.response.headers.get('Location')).to.eql('/api/habits/' + body.id);",
+              "  pm.expect(body).to.have.property('id');",
+              "  pm.expect(body.category).to.eql('learning');",
+              "  pm.collectionVariables.set('createdHabitId', body.id);",
+              "  pm.environment.set('createdHabitId', body.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Postman SQL Practice {{$timestamp}}\",\n  \"description\": \"Practice parameterized queries and transactions\",\n  \"category\": \"learning\",\n  \"frequency\": \"daily\",\n  \"status\": \"active\",\n  \"targetPerWeek\": 5,\n  \"currentStreak\": 1,\n  \"bestStreak\": 1,\n  \"startDate\": \"2026-12-01\"\n}"
+        },
+        "url": "{{baseUrl}}/api/habits"
+      }
+    },
+    {
+      "name": "4. PUT /api/habits/:id (update created habit)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns updated habit fields', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.targetPerWeek).to.eql(6);",
+              "  pm.expect(body.frequency).to.eql('weekdays');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Postman SQL Practice Updated {{$timestamp}}\",\n  \"description\": \"Updated habit description\",\n  \"category\": \"learning\",\n  \"frequency\": \"weekdays\",\n  \"status\": \"active\",\n  \"targetPerWeek\": 6,\n  \"currentStreak\": 2,\n  \"bestStreak\": 3,\n  \"startDate\": \"2026-12-01\"\n}"
+        },
+        "url": "{{baseUrl}}/api/habits/{{createdHabitId}}"
+      }
+    },
+    {
+      "name": "5. POST /api/habits/:id/check-ins (two-table transaction)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+              "pm.test('Transaction created checkIn and incremented habit streak', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body).to.have.property('checkIn');",
+              "  pm.expect(body).to.have.property('habit');",
+              "  pm.expect(body.checkIn.moodScore).to.eql(5);",
+              "  pm.expect(body.habit.currentStreak).to.be.at.least(3);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"checkInDate\": \"2026-12-28\",\n  \"note\": \"Completed transaction test check-in\",\n  \"moodScore\": 5\n}"
+        },
+        "url": "{{baseUrl}}/api/habits/{{createdHabitId}}/check-ins"
+      }
+    },
+    {
+      "name": "6. GET /api/habits/:id/check-ins (child records array)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns non-empty array of check-ins', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body).to.be.an('array');",
+              "  pm.expect(body.length).to.be.at.least(1);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/habits/{{createdHabitId}}/check-ins"
+      }
+    },
+    {
+      "name": "7. GET /api/reports/summary (JOIN + GROUP BY report)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Report returns filters and aggregated rows', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body).to.have.property('rows').that.is.an('array');",
+              "  if (body.rows.length > 0) {",
+              "    pm.expect(body.rows[0]).to.include.all.keys('userId', 'fullName', 'category', 'habitCount', 'totalCheckIns');",
+              "  }",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/reports/summary?from=2026-12-01&to=2026-12-31"
+      }
+    },
+    {
+      "name": "8. GET /api/external/holidays (Nager.Date rest days + cache)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Returns cleaned restDays and computed totalRestDays', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.country).to.eql('KZ');",
+              "  pm.expect(body).to.have.property('totalRestDays').that.is.a('number');",
+              "  pm.expect(body).to.have.property('restDays').that.is.an('array');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/external/holidays?country=KZ&year=2026"
+      }
+    },
+    {
+      "name": "9. POST /api/habits (create habit without check-ins for DELETE)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', () => pm.response.to.have.status(201));",
+              "pm.test('Saves deletableHabitId', () => {",
+              "  const body = pm.response.json();",
+              "  pm.environment.set('deletableHabitId', body.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Temporary Habit To Delete {{$timestamp}}\",\n  \"description\": \"Created for DELETE 204 test\",\n  \"category\": \"productivity\",\n  \"frequency\": \"weekly\",\n  \"status\": \"paused\",\n  \"targetPerWeek\": 1,\n  \"currentStreak\": 0,\n  \"bestStreak\": 0,\n  \"startDate\": \"2026-12-01\"\n}"
+        },
+        "url": "{{baseUrl}}/api/habits"
+      }
+    },
+    {
+      "name": "10. DELETE /api/habits/:id (204 when no check-ins reference it)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 204', () => pm.response.to.have.status(204));",
+              "pm.test('Response body is empty', () => pm.expect(pm.response.text()).to.eql(''));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/habits/{{deletableHabitId}}"
+      }
+    },
+    {
+      "name": "NEG 1: 400 Validation Error (POST /api/habits invalid payload)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+              "pm.test('Returns ValidationError with details', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.error).to.eql('ValidationError');",
+              "  pm.expect(body).to.have.property('details');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"A\",\n  \"category\": \"unknown\",\n  \"frequency\": \"hourly\",\n  \"status\": \"broken\",\n  \"targetPerWeek\": 99,\n  \"currentStreak\": -1,\n  \"bestStreak\": -5,\n  \"startDate\": \"2026-99-99\"\n}"
+        },
+        "url": "{{baseUrl}}/api/habits"
+      }
+    },
+    {
+      "name": "NEG 2: 400 Bad UUID (GET /api/habits/not-a-uuid)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400 (PG 22P02 mapped)', () => pm.response.to.have.status(400));",
+              "pm.test('Returns BadRequest error JSON', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.error).to.eql('BadRequest');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/habits/not-a-valid-uuid"
+      }
+    },
+    {
+      "name": "NEG 3: 404 Not Found (GET /api/habits missing UUID)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 404', () => pm.response.to.have.status(404));",
+              "pm.test('Returns NotFound error JSON', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.error).to.eql('NotFound');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/habits/00000000-0000-4000-8000-000000009999"
+      }
+    },
+    {
+      "name": "NEG 4: 409 Duplicate Title (PG 23505 unique violation)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 409 Conflict', () => pm.response.to.have.status(409));",
+              "pm.test('Returns Conflict error JSON', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.error).to.eql('Conflict');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Morning 5km Run\",\n  \"description\": \"Duplicate of seeded habit title\",\n  \"category\": \"fitness\",\n  \"frequency\": \"weekdays\",\n  \"status\": \"active\",\n  \"targetPerWeek\": 5,\n  \"currentStreak\": 0,\n  \"bestStreak\": 0,\n  \"startDate\": \"2026-12-01\"\n}"
+        },
+        "url": "{{baseUrl}}/api/habits"
+      }
+    },
+    {
+      "name": "NEG 5: 409 Delete Referenced Row (PG 23503 ON DELETE RESTRICT)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 409 Conflict', () => pm.response.to.have.status(409));",
+              "pm.test('Returns Conflict error JSON', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.error).to.eql('Conflict');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/habits/{{seededHabitId}}"
+      }
+    },
+    {
+      "name": "NEG 6: 400 Invalid External API Input (before calling upstream)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 400', () => pm.response.to.have.status(400));",
+              "pm.test('Returns ValidationError', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.error).to.eql('ValidationError');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/external/holidays?country=INVALID&year=1800"
+      }
+    },
+    {
+      "name": "NEG 7: 404 or 502/504 External API Failure (set wrong NAGER_API_BASE_URL for 502/504)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 404, 502, or 504', () => {",
+              "  pm.expect([404, 502, 504]).to.include(pm.response.code);",
+              "});",
+              "pm.test('Response has error and message fields', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body).to.have.property('error');",
+              "  pm.expect(body).to.have.property('message');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/external/holidays?country=ZZ&year=2026"
+      }
+    }
+  ]
+}

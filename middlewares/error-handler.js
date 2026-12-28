@@ -4,32 +4,83 @@ import {
   HABIT_STATUSES,
 } from '../services/habits.service.js';
 
-const ERROR_STATUS_MAP = {
+const APP_ERROR_STATUS_MAP = {
   VALIDATION_ERROR: { status: 400, errorName: 'ValidationError' },
   NOT_FOUND: { status: 404, errorName: 'NotFound' },
   CONFLICT: { status: 409, errorName: 'Conflict' },
+  BAD_GATEWAY: { status: 502, errorName: 'BadGateway' },
+  GATEWAY_TIMEOUT: { status: 504, errorName: 'GatewayTimeout' },
 };
 
 function isApiRequest(req) {
   return req.originalUrl === '/api' || req.originalUrl.startsWith('/api/');
 }
 
+function mapPgError(err, req) {
+  switch (err.code) {
+    case '23505':
+      return {
+        status: 409,
+        errorName: 'Conflict',
+        message: 'A record with these unique values already exists.',
+      };
+    case '23503':
+      if (req.method === 'DELETE') {
+        return {
+          status: 409,
+          errorName: 'Conflict',
+          message: 'Cannot delete this record because related records still reference it.',
+        };
+      }
+      return {
+        status: 400,
+        errorName: 'BadRequest',
+        message: 'Referenced record does not exist.',
+      };
+    case '23514':
+      return {
+        status: 400,
+        errorName: 'BadRequest',
+        message: 'Input violates a database check constraint.',
+      };
+    case '22P02':
+      return {
+        status: 400,
+        errorName: 'BadRequest',
+        message: 'Invalid identifier or input syntax.',
+      };
+    default:
+      return null;
+  }
+}
+
 export function errorHandler(err, req, res, _next) {
-  const mapped = ERROR_STATUS_MAP[err.code] || {
-    status: 500,
-    errorName: 'InternalServerError',
-  };
+  const pgMapped = mapPgError(err, req);
+  const appMapped = APP_ERROR_STATUS_MAP[err.code];
 
-  const { status, errorName } = mapped;
-  const isServerError = status >= 500;
+  let status = 500;
+  let errorName = 'InternalServerError';
+  let message = 'An unexpected internal server error occurred.';
 
-  if (isServerError) {
+  if (pgMapped) {
+    // Log raw PostgreSQL error details on server, never return them to client
+    console.error(`PostgreSQL error (${err.code}):`, err.message, err.detail || '');
+    status = pgMapped.status;
+    errorName = pgMapped.errorName;
+    message = pgMapped.message;
+  } else if (appMapped) {
+    status = appMapped.status;
+    errorName = appMapped.errorName;
+    message = err.message;
+  } else if (err.type === 'entity.parse.failed') {
+    status = 400;
+    errorName = 'BadRequest';
+    message = 'Invalid JSON request body.';
+  } else {
     console.error(err.stack || err);
   }
 
-  const message = isServerError
-    ? 'An unexpected internal server error occurred.'
-    : err.message;
+  const isServerError = status >= 500;
 
   if (isApiRequest(req)) {
     const payload = { error: errorName, message };

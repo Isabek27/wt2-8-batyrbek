@@ -1,14 +1,11 @@
 import * as habitsService from '../services/habits.service.js';
+import { getPublicRestDays } from '../services/holidays.client.js';
 
 const FLASH_MESSAGES = {
   created: 'Habit created successfully.',
   updated: 'Habit updated successfully.',
   deleted: 'Habit deleted successfully.',
 };
-
-function isApiRequest(req) {
-  return req.originalUrl === '/api' || req.originalUrl.startsWith('/api/');
-}
 
 function getTodayDateString() {
   return new Date().toISOString().slice(0, 10);
@@ -29,14 +26,10 @@ export function renderAbout(req, res) {
 }
 
 export async function listHabits(req, res) {
-  const api = isApiRequest(req);
   const result = await habitsService.listHabits(req.query, {
-    defaultLimit: api ? null : 6,
+    defaultLimit: 6,
+    maxLimit: 50,
   });
-
-  if (api) {
-    return res.status(200).json(result.items);
-  }
 
   const flashMessage = FLASH_MESSAGES[req.query.msg] || null;
 
@@ -83,15 +76,22 @@ export async function createHabit(req, res) {
   res.redirect(303, `/habits/${created.id}?msg=created`);
 }
 
-export function showHabit(req, res) {
-  if (isApiRequest(req)) {
-    return res.status(200).json(req.habit);
+export async function showHabit(req, res) {
+  const habit = await habitsService.getHabitByIdWithRelations(req.params.id);
+  const flashMessage = FLASH_MESSAGES[req.query.msg] || null;
+
+  let nextRestDay = null;
+  try {
+    const holidays = await getPublicRestDays({ country: 'KZ' });
+    nextRestDay = holidays.nextRestDay;
+  } catch {
+    nextRestDay = null;
   }
 
-  const flashMessage = FLASH_MESSAGES[req.query.msg] || null;
   return res.status(200).render('habits/show', {
-    pageTitle: req.habit.title,
-    habit: req.habit,
+    pageTitle: habit.title,
+    habit,
+    nextRestDay,
     flashMessage,
   });
 }

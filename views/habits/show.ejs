@@ -24,6 +24,12 @@
       <dt>ID</dt>
       <dd><code><%= habit.id %></code></dd>
     </div>
+    <% if (habit.user) { %>
+      <div>
+        <dt>Owner</dt>
+        <dd><%= habit.user.fullName %> (<%= habit.user.email %>)</dd>
+      </div>
+    <% } %>
     <div>
       <dt>Category</dt>
       <dd><%= habit.category %></dd>
@@ -52,6 +58,18 @@
       <dt>Start Date</dt>
       <dd><%= habit.startDate %></dd>
     </div>
+    <% if (habit.tags && habit.tags.length > 0) { %>
+      <div>
+        <dt>Tags</dt>
+        <dd><%= habit.tags.map((t) => `#${t.name}`).join(' ') %></dd>
+      </div>
+    <% } %>
+    <% if (typeof nextRestDay !== 'undefined' && nextRestDay) { %>
+      <div>
+        <dt>Next KZ Rest Day (Nager.Date)</dt>
+        <dd><%= nextRestDay.date %> — <%= nextRestDay.name %></dd>
+      </div>
+    <% } %>
     <div>
       <dt>Created At</dt>
       <dd><%= habit.createdAt %></dd>
@@ -61,6 +79,19 @@
       <dd><%= habit.updatedAt %></dd>
     </div>
   </dl>
+
+  <% if (habit.checkIns && habit.checkIns.length > 0) { %>
+    <h2>Recent Check-Ins (<%= habit.checkIns.length %>)</h2>
+    <ul>
+      <% habit.checkIns.slice(0, 5).forEach((c) => { %>
+        <li>
+          <strong><%= c.checkInDate %></strong>
+          <% if (c.moodScore) { %> · Mood: <%= c.moodScore %>/5<% } %>
+          <% if (c.note) { %> — <%= c.note %><% } %>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
 
   <div class="actions-row">
     <a class="btn btn-secondary" href="/habits/<%= habit.id %>/edit">Edit Habit</a>
